@@ -6,13 +6,20 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/optiroute ./cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/optiroute-importer ./cmd/importer
 
-FROM alpine:latest
+FROM alpine:3.23
 
-WORKDIR /root
+RUN addgroup -S optiroute && adduser -S -G optiroute optiroute
+WORKDIR /app
 
-COPY --from=builder /app/server .
+COPY --from=builder /out/optiroute ./optiroute
+COPY --from=builder /out/optiroute-importer ./optiroute-importer
+COPY migrations ./migrations
+RUN chown -R optiroute:optiroute /app
+
+USER optiroute
 EXPOSE 8080
-CMD ["./server"]
+CMD ["./optiroute"]
 

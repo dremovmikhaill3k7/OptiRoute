@@ -23,7 +23,7 @@ migrate-version:
 	migrate -path $(MIGRATIONS_DIR) -database "$(DB_URL)" version
 
 run-dev:
-	docker compose up --build
+	docker compose -f ../docker-compose.yml up --build
 
 run-prod:
-	docker compose -f docker-compose.yaml up -d --build
+	docker compose -f ../docker-compose.yml up -d --build

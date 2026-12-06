@@ -1,3 +1,8 @@
 .DS_Store
 ЭФБО-07-23_Дремов_Михаил.pdf.docx
 .env
+node_modules/
+dist/
+*.tsbuildinfo
+data/osm/*
+!data/osm/.gitkeep

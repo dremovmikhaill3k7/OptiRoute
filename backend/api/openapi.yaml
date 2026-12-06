@@ -1,0 +1,319 @@
+openapi: 3.0.3
+info:
+  title: OptiRoute API
+  version: 1.0.0
+  description: REST API системы маршрутизации OptiRoute.
+servers:
+  - url: /
+paths:
+  /api/health:
+    get:
+      operationId: GetHealth
+      responses:
+        '200':
+          description: Статус компонентов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/tiles/{z}/{x}/{tile}:
+    get:
+      operationId: GetVectorTile
+      parameters:
+        - $ref: '#/components/parameters/TileZ'
+        - $ref: '#/components/parameters/TileX'
+        - $ref: '#/components/parameters/TileName'
+      responses:
+        '200':
+          description: Mapbox Vector Tile
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/markers:
+    get:
+      operationId: ListMarkers
+      responses:
+        '200':
+          description: Корпоративные метки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Marker'
+    post:
+      operationId: CreateMarker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkerInput'
+      responses:
+        '201':
+          description: Метка создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marker'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/markers/{id}:
+    delete:
+      operationId: DeleteMarker
+      parameters:
+        - $ref: '#/components/parameters/EntityID'
+      responses:
+        '204':
+          description: Метка удалена
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/road-segments/{id}:
+    get:
+      operationId: GetRoadSegment
+      parameters:
+        - $ref: '#/components/parameters/EntityID'
+      responses:
+        '200':
+          description: Участок дороги
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadSegment'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+    patch:
+      operationId: UpdateRoadSegment
+      parameters:
+        - $ref: '#/components/parameters/EntityID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoadLoadUpdate'
+      responses:
+        '200':
+          description: Участок обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadSegment'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /api/routes:
+    post:
+      operationId: CreateRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RouteRequest'
+      responses:
+        '200':
+          description: Рассчитанный маршрут
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RouteResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+components:
+  parameters:
+    EntityID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    TileZ:
+      name: z
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 22
+    TileX:
+      name: x
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    TileName:
+      name: tile
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^\d+\.pbf$'
+  responses:
+    ErrorResponse:
+      description: Ошибка запроса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Health:
+      type: object
+      required: [status, database, valhalla]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        database:
+          type: string
+          enum: [ok, unavailable]
+        valhalla:
+          type: string
+          enum: [ok, unavailable]
+    Marker:
+      type: object
+      required: [id, title, markerType, description, longitude, latitude]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        markerType:
+          type: string
+        description:
+          type: string
+        longitude:
+          type: number
+          format: double
+        latitude:
+          type: number
+          format: double
+    MarkerInput:
+      type: object
+      additionalProperties: false
+      required: [title, markerType, longitude, latitude]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        markerType:
+          type: string
+          minLength: 1
+          maxLength: 50
+        description:
+          type: string
+          maxLength: 500
+          default: ''
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+    RoadSegment:
+      type: object
+      required: [id, name, highwayType, lanes, maxSpeed, capacity, currentLoad, loadFactor]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        highwayType:
+          type: string
+        lanes:
+          type: integer
+        maxSpeed:
+          type: integer
+        capacity:
+          type: number
+          format: double
+        currentLoad:
+          type: number
+          format: double
+        loadFactor:
+          type: number
+          format: double
+    RoadLoadUpdate:
+      type: object
+      additionalProperties: false
+      required: [currentLoad]
+      properties:
+        currentLoad:
+          type: number
+          format: double
+          minimum: 0
+    Coordinates:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+        format: double
+    RouteRequest:
+      type: object
+      additionalProperties: false
+      required: [origin, destination]
+      properties:
+        origin:
+          $ref: '#/components/schemas/Coordinates'
+        destination:
+          $ref: '#/components/schemas/Coordinates'
+    RouteGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [LineString]
+        coordinates:
+          type: array
+          items:
+            $ref: '#/components/schemas/Coordinates'
+    RouteResponse:
+      type: object
+      required: [geometry, distanceKm, durationSeconds, source]
+      properties:
+        geometry:
+          $ref: '#/components/schemas/RouteGeometry'
+        distanceKm:
+          type: number
+          format: double
+        durationSeconds:
+          type: number
+          format: double
+        source:
+          type: string
+          enum: [valhalla, preview]
+        warning:
+          type: string
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

@@ -1,0 +1,124 @@
+name: optiroute
+
+services:
+  db:
+    build:
+      context: ./database
+      dockerfile: Dockerfile
+    image: optiroute-postgres:16-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-optiroute}
+      POSTGRES_USER: ${POSTGRES_USER:-optiroute}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-optiroute}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-optiroute} -d ${POSTGRES_DB:-optiroute}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - optiroute-net
+
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        until find /custom_files -maxdepth 1 -name '*.osm.pbf' -type f | grep -q .; do
+          echo 'Waiting for the OSM extract...'
+          sleep 30
+        done
+        exec /valhalla/scripts/docker-entrypoint.sh build_tiles
+    environment:
+      tile_urls: ""
+      # Valhalla stores hashes of imported extracts and rebuilds only when the
+      # PBF changes. This keeps restarts cheap while allowing planned updates.
+      use_tiles_ignore_pbf: "False"
+      force_rebuild: "False"
+      build_elevation: "False"
+      build_admins: "True"
+      build_time_zones: "True"
+      server_threads: ${VALHALLA_THREADS:-2}
+    volumes:
+      - ./data/osm:/custom_files
+    expose:
+      - "8002"
+    networks:
+      - optiroute-net
+
+  importer:
+    build:
+      context: ./backend
+      dockerfile: dockerfile
+    command: ["./optiroute-importer"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-optiroute}:${POSTGRES_PASSWORD:-optiroute}@db:5432/${POSTGRES_DB:-optiroute}?sslmode=disable
+      DATABASE_READ_TIMEOUT: 30m
+      MIGRATIONS_PATH: ./migrations/000001_init.up.sql
+      OSM_PATH: /data/osm/central-fed-district-latest.osm.pbf
+      OSM_URL: ${OSM_URL:-https://download.geofabrik.de/russia/central-fed-district-latest.osm.pbf}
+      IMPORT_DECODER_WORKERS: ${IMPORT_DECODER_WORKERS:-2}
+      IMPORT_NODE_BATCH_SIZE: ${IMPORT_NODE_BATCH_SIZE:-5000}
+      IMPORT_WAY_BATCH_SIZE: ${IMPORT_WAY_BATCH_SIZE:-1000}
+      IMPORT_FORCE: ${IMPORT_FORCE:-false}
+    volumes:
+      - ./data/osm:/data/osm
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - optiroute-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: dockerfile
+    restart: unless-stopped
+    environment:
+      APP_ADDR: ":8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-optiroute}:${POSTGRES_PASSWORD:-optiroute}@db:5432/${POSTGRES_DB:-optiroute}?sslmode=disable
+      DATABASE_READ_TIMEOUT: 30s
+      VALHALLA_URL: http://valhalla:8002
+      MIGRATIONS_PATH: ./migrations/000001_init.up.sql
+      REQUEST_TIMEOUT: 60s
+    expose:
+      - "8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 12s
+      retries: 8
+      start_period: 10s
+    networks:
+      - optiroute-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - optiroute-net
+
+volumes:
+  pg_data:
+
+networks:
+  optiroute-net:
+    name: optiroute-net
+    driver: bridge

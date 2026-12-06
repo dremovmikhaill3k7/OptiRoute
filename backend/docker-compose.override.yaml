@@ -1,0 +1,10 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: dockerfile.dev
+    restart: "no"
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/app
